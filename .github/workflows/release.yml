@@ -1,0 +1,78 @@
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      component:
+        description: Component to release
+        type: choice
+        options: [server, client]
+        required: true
+      version:
+        description: Release version (X.Y.Z)
+        type: string
+        required: true
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  dispatch:
+    runs-on: ubuntu-latest
+    concurrency:
+      group: release-${{ inputs.component }}-${{ inputs.version }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - name: Verify release inputs and start publishing
+        env:
+          VERSION: ${{ inputs.version }}
+          COMPONENT: ${{ inputs.component }}
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          [[ "$GITHUB_REF" == refs/heads/main ]] || { echo '::error::Release must run from main'; exit 1; }
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo '::error::Expected a version in X.Y.Z format'; exit 1; }
+          case "$COMPONENT" in
+            server)
+              pinned=$(cat VERSION)
+              tag="v$VERSION"
+              changelog=CHANGELOG.md
+              workflow=ci.yml
+              ;;
+            client)
+              pinned=$(sed -n 's/.*<Version>\([^<]*\)<\/Version>.*/\1/p' src/Integrios.Client/Integrios.Client.csproj)
+              tag="client-v$VERSION"
+              changelog=src/Integrios.Client/CHANGELOG.md
+              workflow=client-release.yml
+              ;;
+            *) exit 1 ;;
+          esac
+          [[ "$VERSION" == "$pinned" ]] || { echo "::error::Requested version does not match $COMPONENT version $pinned"; exit 1; }
+
+          notes="$RUNNER_TEMP/release-notes.md"
+          awk -v version="$VERSION" '
+            /^## / {
+              if (found) exit
+              found = index($0, "## [" version "](") == 1
+              next
+            }
+            found { print; if (NF) has_notes = 1 }
+            END { if (!has_notes) exit 1 }
+          ' "$changelog" > "$notes" || { echo "::error::Missing changelog notes for $VERSION"; exit 1; }
+
+          ref="refs/tags/$tag"
+          existing=$(git ls-remote origin "$ref" "$ref^{}")
+          if [[ -n "$existing" ]]; then
+            tagged_commit=$(tail -n 1 <<< "$existing" | cut -f 1)
+            [[ "$tagged_commit" == "$GITHUB_SHA" ]] || { echo "::error::$tag points to $tagged_commit instead of $GITHUB_SHA"; exit 1; }
+          else
+            git push origin "$GITHUB_SHA:$ref"
+          fi
+          if draft=$(gh release view "$tag" --json isDraft --jq .isDraft); then
+            [[ "$draft" == true ]] || { echo "::error::$tag is already published"; exit 1; }
+          else
+            gh release create "$tag" --verify-tag --draft --title "$tag" --notes-file "$notes"
+          fi
+          gh workflow run "$workflow" --ref "$tag"

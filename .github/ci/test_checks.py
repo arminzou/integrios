@@ -73,17 +73,8 @@ class SelectionTests(unittest.TestCase):
 
     def test_non_pr_and_empty_diff_are_comprehensive(self):
         for event in ("push", "schedule", "workflow_dispatch"):
-            self.assertEqual(select_checks(["README.md"], event, True), dict.fromkeys(CHECKS, True))
+            self.assertEqual(select_checks(["README.md"], event), dict.fromkeys(CHECKS, True))
         self.assertEqual(select_checks([], "pull_request"), dict.fromkeys(CHECKS, True))
-
-    def test_release_metadata_skips_only_application_jobs(self):
-        self.assert_selected(["CHANGELOG.md"], "docs")
-        plan = select_checks(["deploy/compose.yml"], "pull_request", True)
-        self.assertEqual({name for name, enabled in plan.items() if enabled}, {"docs", "helpers"})
-        self.assertEqual(
-            select_checks(["VERSION", "new-package/file.cs"], "pull_request", True),
-            dict.fromkeys(CHECKS, True),
-        )
 
     def test_real_diff_includes_deleted_and_renamed_paths(self):
         script = Path(__file__).with_name("checks.py").resolve()
@@ -101,7 +92,7 @@ class SelectionTests(unittest.TestCase):
             git("add", "-A")
             git("-c", "user.name=Test", "-c", "user.email=test@example.test", "commit", "-qm", "rename")
             output = Path(directory, "outputs")
-            env = dict(os.environ, GITHUB_EVENT_NAME="pull_request", BASE_SHA=base, GITHUB_OUTPUT=str(output), RELEASE_PR="false")
+            env = dict(os.environ, GITHUB_EVENT_NAME="pull_request", BASE_SHA=base, GITHUB_OUTPUT=str(output))
             subprocess.run([sys.executable, str(script), "select"], cwd=directory, env=env, check=True, capture_output=True)
             values = dict(line.split("=", 1) for line in output.read_text().splitlines())
             self.assertEqual(json.loads(values["providers"]), ["postgres", "sqlserver"])
@@ -135,7 +126,7 @@ class SelectionTests(unittest.TestCase):
             missing = subprocess.run(["git", "cat-file", "-e", base], cwd=checkout, capture_output=True)
             self.assertNotEqual(missing.returncode, 0)
             output = Path(directory, "outputs")
-            env = dict(os.environ, GITHUB_EVENT_NAME="pull_request", BASE_SHA=base, GITHUB_OUTPUT=str(output), RELEASE_PR="false")
+            env = dict(os.environ, GITHUB_EVENT_NAME="pull_request", BASE_SHA=base, GITHUB_OUTPUT=str(output))
 
             result = subprocess.run([sys.executable, str(script), "select"], cwd=checkout, env=env, capture_output=True)
 

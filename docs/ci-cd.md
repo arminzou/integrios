@@ -11,8 +11,8 @@ still making complete verification mandatory before publishing a release:
    publishing commit and `main` images.
 3. **Nightly**: runs all checks, both database providers, and complete Acceptance on schedule.
 4. **Release**: runs all checks, both database providers, and the complete Acceptance project before
-   publishing images. A `v*` tag, or an explicit manual run from `main`, triggers it. See
-   [Cutting a release](#cutting-a-release) for how that tag comes about.
+   publishing images. Start it from the **Release** workflow on `main`. See
+   [Cutting a release](#cutting-a-release) for the inputs and the publishing jobs.
 5. **Deploy**: owned by you. Integrios publishes images; how you run them (Compose,
    Kubernetes, etc.) lives in your own infrastructure, not in this repo.
 
@@ -49,9 +49,6 @@ present, they also run its control-helper regression checks.
 The application jobs start independently after selection. The verify job discovers architecture and
 unit test projects from `Integrios.slnx`. The functional matrix contains PostgreSQL and adds SQL
 Server for provider-sensitive changes. Tests within each project are not filtered.
-Release-please's same-repository PR selects docs and helpers only when every changed file is a
-known release-metadata output. Additional files follow normal selection. Main and tag runs still
-perform comprehensive verification.
 
 A new push cancels older runs for the same PR. Main, nightly, manual, and tag runs have separate
 concurrency groups and do not cancel one another. Acceptance waits for `ci`; publishing waits for
@@ -68,24 +65,24 @@ CI, and slow or flaky tests must be fixed rather than silently omitted.
 
 ## Cutting a release
 
-Versions are derived from Conventional Commits, not chosen by hand.
-`.github/workflows/release-please.yml` keeps a release pull request open against `main`. Every
-commit that lands updates it: the next version in `VERSION` and `deploy/compose.yml`, and the
-release notes in `CHANGELOG.md`. A `feat` makes it a minor, a `fix` a patch; while the major is
-`0`, a breaking change is a minor too.
+Prepare and merge a version PR. For the server, update `VERSION`, `deploy/compose.yml`,
+`deploy/azure/main.example.bicepparam`, and `CHANGELOG.md`. For the SDK, update
+`src/Integrios.Client/Integrios.Client.csproj` and its adjacent `CHANGELOG.md`. Put the
+reviewed notes under a heading in the form `## [X.Y.Z](compare-url)`.
 
-To release, merge that pull request. Release-please tags the merge commit and creates the GitHub
-release, and that tag starts the release run above.
+Go to **Actions → Release → Run workflow** on `main`. Choose `server` or `client`
+and enter the matching version. The workflow pins the tag to the selected commit,
+creates a draft GitHub release from the changelog, and dispatches the publisher
+against that tag. Check the publisher run for the result.
 
-Merging is the release decision. Nothing publishes while the pull request sits open, so leaving it
-open until a body of work is complete costs nothing.
+The `ci` workflow verifies and publishes the server image and Windows archive.
+The `client-release` workflow tests and packs the SDK, publishes to
+[nuget.org](https://www.nuget.org/packages/Integrios.Client) via Trusted Publishing,
+and publishes its GitHub release without the Latest badge. The server and client
+tags use `vX.Y.Z` and `client-vX.Y.Z`, respectively.
 
-The `Integrios.Client` SDK has its own version line. Release-please opens a separate pull request
-for commits under `src/Integrios.Client` and tags its merge `client-v<version>`, which starts
-`.github/workflows/client-release.yml`: it tests and packs the SDK and pushes it to
-[nuget.org](https://www.nuget.org/packages/Integrios.Client). nuget.org is the SDK's only channel.
-Its GitHub release carries no files, and the workflow hands GitHub's Latest badge back to the
-newest server release, so the Releases page always leads with the server.
+If publishing fails, inspect the draft and published artifacts, then rerun the
+publisher for that same tag. Keep the tag on its original commit.
 
 A client release that needs a server change ships with or after the server release that has it.
 The SDK's README states the minimum server version, and its changelog notes each change to it.
