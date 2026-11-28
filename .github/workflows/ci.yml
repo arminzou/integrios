@@ -4,7 +4,6 @@ on:
   pull_request:
   push:
     branches: [main]
-    tags: ['v*']
   schedule:
     - cron: '17 3 * * *'
   workflow_dispatch:
@@ -13,7 +12,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  group: ci-${{ github.event.pull_request.number || (startsWith(github.ref, 'refs/tags/v') && 'server-release') || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -36,7 +35,6 @@ jobs:
         id: select
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          RELEASE_PR: ${{ github.event_name == 'pull_request' && github.head_ref == 'release-please--branches--main' && github.event.pull_request.head.repo.full_name == github.repository }}
         run: python3 .github/ci/checks.py select
 
   helpers:
@@ -293,6 +291,7 @@ jobs:
         shell: bash
         run: |
           tag="${GITHUB_REF_NAME#v}"
+          [[ "$(cat VERSION)" == "$tag" ]] || { echo "VERSION does not match $tag" >&2; exit 1; }
           defaults=$(grep -oP 'INTEGRIOS_VERSION:-\K[^}]+' deploy/compose.yml | sort -u)
           if [[ "$(wc -l <<<"$defaults")" -ne 1 || "$defaults" != "$tag" ]]; then
             echo "deploy/compose.yml defaults to [${defaults//$'\n'/, }] but this release is ${tag}." >&2
@@ -459,7 +458,7 @@ jobs:
 
   package:
     needs: [ci, acceptance]
-    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
+    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')))
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -715,7 +714,7 @@ jobs:
           <!-- /install -->
           EOF
           printf '\n%s\n' "$body" >> release-notes.md
-          gh release edit "$GITHUB_REF_NAME" --notes-file release-notes.md
+          gh release edit "$GITHUB_REF_NAME" --notes-file release-notes.md --draft=false --latest
 
   retain-release-evidence:
     needs: [acceptance, package, windows-archive]

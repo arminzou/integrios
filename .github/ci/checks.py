@@ -11,17 +11,9 @@ import xml.etree.ElementTree as ET
 CHECKS = ("verify", "frontend", "postgres", "sqlserver", "docs", "helpers")
 
 
-def select_checks(paths, event, release_pr=False):
+def select_checks(paths, event):
     if event != "pull_request" or not paths:
         return dict.fromkeys(CHECKS, True)
-    release_files = {
-        "CHANGELOG.md", "VERSION", ".release-please-manifest.json",
-        "deploy/compose.yml", "deploy/azure/main.example.bicepparam",
-    }
-    if release_pr and all(path in release_files for path in paths):
-        # Release metadata renders already-verified commits; the tag still runs every gate.
-        return {name: name in ("docs", "helpers") for name in CHECKS}
-
     selected = dict.fromkeys(CHECKS, False)
     selected["helpers"] = True
     for path in paths:
@@ -83,7 +75,7 @@ def main():
                 base, "HEAD", "--",
             ])
             paths = [os.fsdecode(path) for path in changed.split(b"\0") if path]
-        plan = select_checks(paths, event, os.environ.get("RELEASE_PR") == "true")
+        plan = select_checks(paths, event)
         providers = [name for name in ("postgres", "sqlserver") if plan[name]]
         outputs = {name: str(value).lower() for name, value in plan.items()}
         outputs["providers"] = json.dumps(providers or ["postgres"])

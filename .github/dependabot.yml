@@ -49,7 +49,7 @@ updates:
       - dependency-name: Microsoft.Extensions.Http
 
   # The image and the Windows archive bundle the .NET runtime, so a runtime patch reaches Operators
-  # only as an Integrios release. `fix` makes release-please cut a patch release for it.
+  # only as an Integrios release. Include these updates in the next patch release.
   - package-ecosystem: docker
     directory: /
     schedule:
