@@ -45,11 +45,6 @@ jobs:
       - uses: actions/checkout@v7.0.1
       - name: Check CI selection and final gate
         run: python3 -m unittest discover -s .github/ci -v
-      - name: Check verification helpers
-        run: |
-          for test_script in .claude/skills/verify-integrios/scripts/{control,prove}.test.sh; do
-            if [ -f "$test_script" ]; then bash "$test_script"; fi
-          done
       - name: Test Azure deployment helpers
         run: pwsh -NoProfile -File deploy/azure/tests/setup-helpers.Tests.ps1
       - name: Compile Azure deployment template

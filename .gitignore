@@ -41,3 +41,6 @@ artifacts/data-protection/
 
 # Verification runs: per-run state and kept evidence
 artifacts/verify/
+
+# Local verification skill: private, copied into worktrees by .worktreeinclude
+.claude/skills/verify-integrios/

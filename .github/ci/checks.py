@@ -17,8 +17,6 @@ def select_checks(paths, event):
     selected = dict.fromkeys(CHECKS, False)
     selected["helpers"] = True
     for path in paths:
-        if path.startswith(".claude/skills/verify-integrios/"):
-            continue
         if path.startswith("docs/") or path.endswith(".md") or path == "LICENSE":
             selected["docs"] = True
         elif path.startswith("src/Integrios.Admin/frontend/"):

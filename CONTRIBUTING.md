@@ -45,11 +45,8 @@ No `.env` is needed; the Makefile and `compose.yml` default all development valu
 `.env` overrides them. See [docs/setup.md](docs/setup.md) for the end-to-end run and a first-event
 walkthrough, and the [docs site guide](docs/ci-cd.md) to preview the public documentation.
 
-For runtime proof, follow the [verification skill](.claude/skills/verify-integrios/SKILL.md).
-Its `prove.sh` command launches an isolated stack and checks Event intake through HTTP delivery,
-with retained evidence and nonzero exit on failure. Use the matching feature recipes for behavior
-outside that smoke path. Run narrow tests while editing and prove affected user flows before
-opening a PR; local proof supplements the shared CI gate.
+Run narrow tests while editing and prove affected user flows before opening a PR; local proof
+supplements the shared CI gate.
 
 ## Project layout
 
@@ -80,7 +77,7 @@ opening a PR; local proof supplements the shared CI gate.
   executable; a project's name states what it needs to run.
 - `docs/` holds the public documentation and is the source of the public site.
 - `scripts/sink/compose.yml` layers a WireMock sink over the development stack for local tooling:
-  the seed scripts and the verification skill start it as a controllable HTTP Destination. It is
+  the seed scripts start it as a controllable HTTP Destination. It is
   not part of the Compose stack or the deployable product.
 
 ## Choosing tests

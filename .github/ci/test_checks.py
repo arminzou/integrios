@@ -38,7 +38,6 @@ class SelectionTests(unittest.TestCase):
     def test_lightweight_paths(self):
         self.assert_selected(["README.md"], "docs")
         self.assert_selected(["docs/.vitepress/config.mts"], "docs")
-        self.assert_selected([".claude/skills/verify-integrios/scripts/control.sh"])
         self.assert_selected(["src/Integrios.Admin/frontend/src/App.tsx"], "frontend")
         self.assert_selected(["src/Integrios.Admin/frontend/package-lock.json"], "frontend")
 

@@ -33,7 +33,6 @@ including both sides of a rename and deleted paths. A failed diff blocks the fin
 
 | Changed area | Selected PR jobs |
 | --- | --- |
-| Verification skill under `.claude/skills/verify-integrios/` | Helper checks |
 | Markdown, `docs/`, or `LICENSE` | Helper checks and docs build |
 | `src/Integrios.Admin/frontend/` | Helper checks and full frontend checks, including API generation |
 | Admin or Application C# | Helper checks, architecture/unit checks, frontend, PostgreSQL functional |
@@ -43,8 +42,7 @@ including both sides of a rename and deleted paths. A failed diff blocks the fin
 
 Frontend dependency files stay in the frontend job. Other project/dependency files and runtime
 settings select all jobs. Helper checks always test the selector and final gate, run the Azure
-deployment helper tests, and compile the Azure Bicep template. When the verification skill is
-present, they also run its control-helper regression checks.
+deployment helper tests, and compile the Azure Bicep template.
 
 The application jobs start independently after selection. The verify job discovers architecture and
 unit test projects from `Integrios.slnx`. The functional matrix contains PostgreSQL and adds SQL
