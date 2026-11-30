@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.14.1](https://github.com/arminzou/integrios/compare/v0.14.0...v0.14.1) (2026-11-30)
+
+
+### Bug Fixes
+
+* **hosting:** write a role's fatal error under its own Event Log source ([3bcbc49](https://github.com/arminzou/integrios/commit/3bcbc4963963bd24f6b570fd1b41493d5b217932))
+* **release:** keep the dashboard's frontend tooling files out of published output ([0d7b41e](https://github.com/arminzou/integrios/commit/0d7b41e157981b31521a428ccdad96579e07651b))
+* **subscriber:** stop logging a Subscriber's disconnect as an unhandled error ([#130](https://github.com/arminzou/integrios/issues/130)) ([57612a9](https://github.com/arminzou/integrios/commit/57612a918354fc8969a82092b400868f064b8405))
+
 ## [0.14.0](https://github.com/arminzou/integrios/compare/v0.13.0...v0.14.0) (2026-11-25)
 
 
