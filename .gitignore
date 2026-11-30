@@ -22,8 +22,6 @@ secrets/sources/*
 !secrets/destinations/
 secrets/destinations/*
 !secrets/destinations/ignore.DestinationSecrets__example-tenant__api-key
-*.lscache
-archive
 
 deploy/azure/main.bicepparam
 deploy/azure/main.json
