@@ -137,7 +137,7 @@ public sealed class OperatorSessionFixture : IAsyncLifetime
             .WithSetting("Database:Provider", database.Provider)
             .WithSetting($"ConnectionStrings:{database.ConnectionName}", database.ConnectionString)
             .WithSetting(AdminDataProtection.KeyRingPathKey, keyRing ?? keyRingPath)
-            // The containerized provider is reached over plain HTTP inside the test network only.
+            // The test provider is reached over plain HTTP on loopback.
             .WithSetting(OperatorOidcOptions.SectionKey + ":RequireHttpsMetadata", "false")
             .WithSetting(OperatorPasswordOptions.EnabledKey, passwordEnabled.ToString())
             .WithSetting(OperatorSessionOptions.LifetimeKey, "08:00:00")
