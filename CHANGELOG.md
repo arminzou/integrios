@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.14.2](https://github.com/arminzou/integrios/compare/v0.14.1...v0.14.2)
+
+### Windows packaging
+
+* The Windows x64 archive now bundles the application and .NET runtime into one self-contained `integrios.exe`, reducing the number of files in the install directory.
+
 ## [0.14.1](https://github.com/arminzou/integrios/compare/v0.14.0...v0.14.1) (2026-11-30)
 
 
