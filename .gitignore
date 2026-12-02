@@ -4,6 +4,7 @@ obj/
 
 # IDE / local editor state
 .vs/
+/.vscode/
 .idea/
 *.user
 *.suo
