@@ -194,9 +194,6 @@ jobs:
       - name: Build
         run: dotnet build tests/Integrios.FunctionalTests/Integrios.FunctionalTests.csproj --configuration Release --no-restore
 
-      - name: Pull mock OAuth server for functional tests
-        run: docker pull ghcr.io/navikt/mock-oauth2-server:2.1.10
-
       - name: Test ${{ matrix.database-provider }} functional
         env:
           INTEGRIOS_TEST_DATABASE_PROVIDER: ${{ matrix.database-provider }}

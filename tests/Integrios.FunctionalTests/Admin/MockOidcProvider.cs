@@ -1,14 +1,17 @@
-using DotNet.Testcontainers.Builders;
-using DotNet.Testcontainers.Containers;
+using System.Collections.Concurrent;
+using System.Net;
+using System.Security.Claims;
+using System.Security.Cryptography;
+using System.Text;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.WebUtilities;
+using Microsoft.IdentityModel.JsonWebTokens;
+using Microsoft.IdentityModel.Tokens;
 
 namespace Integrios.FunctionalTests.Admin;
 
-/// A real OpenID Connect provider in a container, configured to complete the authorization-code
-/// flow without an interactive login page so the redirect, callback, provisioning, logout, and
-/// failure paths are exercised for real rather than against a stub of our own.
-///
-/// It serves two issuers whose subjects are pinned and whose email is deliberately shared, so a
-/// test can prove that email equality never links two Operator identities.
 internal sealed class MockOidcProvider : IAsyncDisposable
 {
     public const string AliceIssuerId = "alice";
@@ -21,57 +24,120 @@ internal sealed class MockOidcProvider : IAsyncDisposable
     public const string ClientId = "integrios-admin";
     public const string ClientSecret = "integrios-admin-secret";
 
-    private const int ProviderPort = 8080;
+    private readonly RSA rsa = RSA.Create(2048);
+    private readonly ConcurrentDictionary<string, Authorization> codes = new();
+    private readonly ConcurrentDictionary<string, string> accessTokens = new();
+    private WebApplication? app;
 
-    private static readonly string JsonConfig = $$"""
+    public string Authority(string issuerId) => $"{app!.Urls.Single()}/{issuerId}";
+
+    public async Task StartAsync()
+    {
+        WebApplicationBuilder builder = WebApplication.CreateSlimBuilder();
+        builder.WebHost.ConfigureKestrel(options => options.Listen(IPAddress.Loopback, 0));
+        app = builder.Build();
+
+        foreach (string issuerId in new[] { AliceIssuerId, BobIssuerId })
         {
-          "interactiveLogin": false,
-          "tokenCallbacks": [
+            var issuer = app.MapGroup($"/{issuerId}");
+            issuer.MapGet("/.well-known/openid-configuration", () => Results.Json(new
             {
-              "issuerId": "{{AliceIssuerId}}",
-              "requestMappings": [
-                {
-                  "requestParam": "grant_type",
-                  "match": "*",
-                  "claims": {
-                    "sub": "{{AliceSubject}}",
-                    "email": "{{SharedEmail}}",
-                    "name": "{{AliceDisplayName}}"
-                  }
-                }
-              ]
-            },
-            {
-              "issuerId": "{{BobIssuerId}}",
-              "requestMappings": [
-                {
-                  "requestParam": "grant_type",
-                  "match": "*",
-                  "claims": {
-                    "sub": "{{BobSubject}}",
-                    "email": "{{SharedEmail}}",
-                    "name": "{{BobDisplayName}}"
-                  }
-                }
-              ]
-            }
-          ]
+                issuer = Authority(issuerId),
+                authorization_endpoint = $"{Authority(issuerId)}/authorize",
+                token_endpoint = $"{Authority(issuerId)}/token",
+                userinfo_endpoint = $"{Authority(issuerId)}/userinfo",
+                jwks_uri = $"{Authority(issuerId)}/jwks",
+                response_types_supported = new[] { "code" },
+                subject_types_supported = new[] { "public" },
+                id_token_signing_alg_values_supported = new[] { SecurityAlgorithms.RsaSha256 },
+                code_challenge_methods_supported = new[] { "S256" },
+            }));
+            issuer.MapGet("/jwks", GetSigningKeys);
+            issuer.MapGet("/authorize", (HttpRequest request) => Authorize(issuerId, request));
+            issuer.MapPost("/token", (HttpRequest request) => ExchangeAsync(issuerId, request));
+            issuer.MapGet("/userinfo", (HttpRequest request) =>
+                accessTokens.TryGetValue(request.Headers.Authorization.ToString(), out string? tokenIssuer)
+                    && tokenIssuer == issuerId
+                    ? Results.Json(Profile(issuerId))
+                    : Results.Unauthorized());
         }
-        """;
 
-    private readonly IContainer container = new ContainerBuilder("ghcr.io/navikt/mock-oauth2-server:2.1.10")
-        .WithPortBinding(ProviderPort, assignRandomHostPort: true)
-        .WithEnvironment("JSON_CONFIG", JsonConfig)
-        .WithWaitStrategy(Wait.ForUnixContainer().UntilHttpRequestIsSucceeded(request => request
-            .ForPort(ProviderPort)
-            .ForPath($"/{AliceIssuerId}/.well-known/openid-configuration")))
-        .Build();
+        await app.StartAsync();
+    }
 
-    public string BaseAddress => $"http://{container.Hostname}:{container.GetMappedPublicPort(ProviderPort)}";
+    private IResult GetSigningKeys()
+    {
+        RSAParameters key = rsa.ExportParameters(false);
+        return Results.Json(new
+        {
+            keys = new[]
+            {
+                new { kty = "RSA", kid = "test-key", n = Base64UrlEncoder.Encode(key.Modulus!), e = Base64UrlEncoder.Encode(key.Exponent!) },
+            },
+        });
+    }
 
-    public string Authority(string issuerId) => $"{BaseAddress}/{issuerId}";
+    private IResult Authorize(string issuerId, HttpRequest request)
+    {
+        var query = request.Query;
+        string redirectUri = query["redirect_uri"].ToString();
+        if (redirectUri != "https://localhost/auth/callback"
+            || query["client_id"] != ClientId || query["response_type"] != "code"
+            || query["code_challenge_method"] != "S256" || string.IsNullOrEmpty(query["code_challenge"])
+            || string.IsNullOrEmpty(query["nonce"]))
+            return Results.BadRequest();
 
-    public Task StartAsync() => container.StartAsync();
+        string code = Guid.NewGuid().ToString("N");
+        codes[code] = new Authorization(issuerId, redirectUri, query["nonce"].ToString(), query["code_challenge"].ToString());
+        return Results.Redirect(QueryHelpers.AddQueryString(redirectUri, new Dictionary<string, string?>
+        {
+            ["code"] = code,
+            ["state"] = query["state"].ToString(),
+        }));
+    }
 
-    public async ValueTask DisposeAsync() => await container.DisposeAsync();
+    private async Task<IResult> ExchangeAsync(string issuerId, HttpRequest request)
+    {
+        var form = await request.ReadFormAsync();
+        string challenge = Base64UrlEncoder.Encode(SHA256.HashData(Encoding.ASCII.GetBytes(form["code_verifier"].ToString())));
+        if (form["client_id"] != ClientId || form["client_secret"] != ClientSecret
+            || form["grant_type"] != "authorization_code"
+            || !codes.TryRemove(form["code"].ToString(), out Authorization? authorization)
+            || authorization.IssuerId != issuerId || form["redirect_uri"] != authorization.RedirectUri
+            || challenge != authorization.Challenge)
+            return Results.BadRequest(new { error = "invalid_grant" });
+
+        var claims = Profile(issuerId);
+        claims["nonce"] = authorization.Nonce;
+        string idToken = new JsonWebTokenHandler().CreateToken(new SecurityTokenDescriptor
+        {
+            Issuer = Authority(issuerId),
+            Audience = ClientId,
+            Subject = new ClaimsIdentity(claims.Select(claim => new Claim(claim.Key, claim.Value))),
+            SigningCredentials = new SigningCredentials(new RsaSecurityKey(rsa) { KeyId = "test-key" }, SecurityAlgorithms.RsaSha256),
+        });
+        string accessToken = Guid.NewGuid().ToString("N");
+        accessTokens[$"Bearer {accessToken}"] = issuerId;
+        return Results.Json(new { access_token = accessToken, token_type = "Bearer", id_token = idToken });
+    }
+
+    private static Dictionary<string, string> Profile(string issuerId) => new()
+    {
+        ["sub"] = issuerId == AliceIssuerId ? AliceSubject : BobSubject,
+        ["name"] = issuerId == AliceIssuerId ? AliceDisplayName : BobDisplayName,
+        ["email"] = SharedEmail,
+    };
+
+    public async ValueTask DisposeAsync()
+    {
+        if (app is not null)
+        {
+            await app.StopAsync();
+            await app.DisposeAsync();
+        }
+
+        rsa.Dispose();
+    }
+
+    private sealed record Authorization(string IssuerId, string RedirectUri, string Nonce, string Challenge);
 }
