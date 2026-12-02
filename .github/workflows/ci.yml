@@ -575,7 +575,13 @@ jobs:
         id: archive
         shell: bash
         run: |
-          dotnet publish src/Integrios/Integrios.csproj -c Release -r win-x64 --self-contained true --no-restore -o publish
+          dotnet publish src/Integrios/Integrios.csproj -c Release -r win-x64 --self-contained true --no-restore \
+            -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o publish
+          test -f publish/integrios.exe
+          if compgen -G 'publish/*.dll' > /dev/null; then
+            echo "Unexpected loose DLLs in the Windows publish output." >&2
+            exit 1
+          fi
           cp -r src/Integrios.Admin/wwwroot publish/wwwroot
           archive="integrios-$(cat VERSION)-win-x64.zip"
           (cd publish && zip -qr "../$archive" .)

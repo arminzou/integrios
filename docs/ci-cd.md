@@ -124,6 +124,8 @@ run, and the published image digest.
 
 Each release also attaches `integrios-<version>-win-x64.zip`, a self-contained Windows build
 cross-published on the Linux runner, and `checksums.txt` with the SHA-256 of every attached file.
+The archive bundles the runtime and DLLs into `integrios.exe`. Settings, dashboard assets,
+and debug symbols ship alongside it.
 Both are attached only after the image is published. A rerun keeps an archive that is already
 attached and regenerates `checksums.txt` from it, because a rebuilt archive is not byte-identical.
 The evidence records the SHA-256 and build provenance attestation of the archive that run built,
